@@ -12,20 +12,20 @@ import {
   useState,
 } from 'react';
 import { useForm } from 'react-hook-form';
-import { ZodArray, ZodString, z } from 'zod';
+import { z, ZodArray, ZodString } from 'zod';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
-import {
-  Form,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
+import { Form, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { t } from 'i18next';
 import { FilterField } from './filter-field';
-import { FilterChange, FilterCollection, FilterValue } from './interface';
+import {
+  FilterChange,
+  FilterCollection,
+  FilterType,
+  FilterValue,
+} from './interface';
 
 export type CheckboxFormMultipleProps = {
   filters?: FilterCollection[];
@@ -33,6 +33,42 @@ export type CheckboxFormMultipleProps = {
   onChange?: FilterChange;
   onOpenChange?: (open: boolean) => void;
   setOpen(open: boolean): void;
+  filterGroup?: Record<string, string[]>;
+};
+
+const filterNestedList = (
+  list: FilterType[],
+  searchTerm: string,
+): FilterType[] => {
+  if (!searchTerm) return list;
+
+  const term = searchTerm.toLowerCase();
+
+  return list
+    .filter((item) => {
+      if (
+        item.label.toString().toLowerCase().includes(term) ||
+        item.id.toLowerCase().includes(term)
+      ) {
+        return true;
+      }
+
+      if (item.list && item.list.length > 0) {
+        const filteredSubList = filterNestedList(item.list, searchTerm);
+        return filteredSubList.length > 0;
+      }
+
+      return false;
+    })
+    .map((item) => {
+      if (item.list && item.list.length > 0) {
+        return {
+          ...item,
+          list: filterNestedList(item.list, searchTerm),
+        };
+      }
+      return item;
+    });
 };
 
 function CheckboxFormMultiple({
@@ -40,22 +76,24 @@ function CheckboxFormMultiple({
   value,
   onChange,
   setOpen,
+  filterGroup,
 }: CheckboxFormMultipleProps) {
-  const [resolvedFilters, setResolvedFilters] =
-    useState<FilterCollection[]>(filters);
+  // const [resolvedFilters, setResolvedFilters] =
+  //   useState<FilterCollection[]>(filters);
+  const [searchTerms, setSearchTerms] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    if (filters && filters.length > 0) {
-      setResolvedFilters(filters);
-    }
-  }, [filters]);
+  // useEffect(() => {
+  //   if (filters && filters.length > 0) {
+  //     setResolvedFilters(filters);
+  //   }
+  // }, [filters]);
 
   const fieldsDict = useMemo(() => {
-    if (resolvedFilters.length === 0) {
+    if (filters.length === 0) {
       return {};
     }
 
-    return resolvedFilters.reduce<Record<string, any>>((pre, cur) => {
+    return filters.reduce<Record<string, any>>((pre, cur) => {
       const hasNested = cur.list?.some(
         (item) => item.list && item.list.length > 0,
       );
@@ -67,15 +105,14 @@ function CheckboxFormMultiple({
       }
       return pre;
     }, {});
-  }, [resolvedFilters]);
+  }, [filters]);
 
   const FormSchema = useMemo(() => {
-    if (resolvedFilters.length === 0) {
+    if (filters.length === 0) {
       return z.object({});
     }
-
     return z.object(
-      resolvedFilters.reduce<
+      filters.reduce<
         Record<
           string,
           ZodArray<ZodString, 'many'> | z.ZodObject<any> | z.ZodOptional<any>
@@ -84,7 +121,6 @@ function CheckboxFormMultiple({
         const hasNested = cur.list?.some(
           (item) => item.list && item.list.length > 0,
         );
-
         if (hasNested) {
           pre[cur.field] = z
             .record(z.string(), z.array(z.string().optional()).optional())
@@ -96,10 +132,10 @@ function CheckboxFormMultiple({
         return pre;
       }, {}),
     );
-  }, [resolvedFilters]);
+  }, [filters]);
 
   const form = useForm<z.infer<typeof FormSchema>>({
-    resolver: resolvedFilters.length > 0 ? zodResolver(FormSchema) : undefined,
+    resolver: filters.length > 0 ? zodResolver(FormSchema) : undefined,
     defaultValues: fieldsDict,
   });
 
@@ -115,10 +151,44 @@ function CheckboxFormMultiple({
   }, [fieldsDict, onChange, setOpen]);
 
   useEffect(() => {
-    if (resolvedFilters.length > 0) {
+    if (filters.length > 0) {
       form.reset(value || fieldsDict);
     }
-  }, [form, value, resolvedFilters, fieldsDict]);
+  }, [form, value, filters, fieldsDict]);
+
+  const filterList = useMemo(() => {
+    const filterSet = filterGroup
+      ? Object.values(filterGroup).reduce<Set<string>>((pre, cur) => {
+          cur.forEach((item) => pre.add(item));
+          return pre;
+        }, new Set())
+      : new Set();
+    return [...filterSet];
+  }, [filterGroup]);
+
+  const notInfilterGroup = useMemo(() => {
+    return filters.filter((x) => !filterList.includes(x.field));
+  }, [filterList, filters]);
+
+  const handleSearchChange = (field: string, value: string) => {
+    setSearchTerms((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+  };
+
+  const getFilteredFilters = (originalFilters: FilterCollection[]) => {
+    return originalFilters.map((filter) => {
+      if (filter.canSearch && searchTerms[filter.field]) {
+        const filteredList = filterNestedList(
+          filter.list,
+          searchTerms[filter.field],
+        );
+        return { ...filter, list: filteredList };
+      }
+      return filter;
+    });
+  };
 
   return (
     <Form {...form}>
@@ -127,34 +197,94 @@ function CheckboxFormMultiple({
         className="space-y-8 px-5 py-2.5"
         onReset={() => form.reset()}
       >
-        {filters.map((x) => (
-          <FormField
-            key={x.field}
-            control={form.control}
-            name={x.field}
-            render={() => (
-              <FormItem className="space-y-4">
-                <div>
-                  <FormLabel className="text-text-primary">{x.label}</FormLabel>
+        <div className="space-y-4">
+          {filterGroup &&
+            Object.keys(filterGroup).map((key) => {
+              const filterKeys = filterGroup[key];
+              const originalFilters = filters.filter((x) =>
+                filterKeys.includes(x.field),
+              );
+              const thisFilters = getFilteredFilters(originalFilters);
+
+              return (
+                <div
+                  key={key}
+                  className="flex flex-col space-y-4 border-b border-border-button pb-4"
+                >
+                  <div className="text-text-primary text-sm">{key}</div>
+                  <div className="flex flex-col space-y-4">
+                    {thisFilters.map((x) => (
+                      <div key={x.field}>
+                        {x.canSearch && (
+                          <div className="mb-2">
+                            <Input
+                              placeholder={t('common.search') + '...'}
+                              value={searchTerms[x.field] || ''}
+                              onChange={(e) =>
+                                handleSearchChange(x.field, e.target.value)
+                              }
+                              className="h-8"
+                            />
+                          </div>
+                        )}
+                        <FilterField
+                          key={x.field}
+                          item={{ ...x, id: x.field }}
+                          parent={{
+                            ...x,
+                            id: x.field,
+                            field: ``,
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                {x.list.map((item) => {
-                  return (
-                    <FilterField
-                      key={item.id}
-                      item={{ ...item }}
-                      parent={{
-                        ...x,
-                        id: x.field,
-                        // field: `${x.field}${item.field ? '.' + item.field : ''}`,
-                      }}
-                    />
-                  );
-                })}
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        ))}
+              );
+            })}
+          {notInfilterGroup &&
+            notInfilterGroup.map((x) => {
+              const filteredItem = getFilteredFilters([x])[0];
+
+              return (
+                <FormItem className="space-y-4" key={x.field}>
+                  <div>
+                    <div className="flex justify-between items-center mb-2">
+                      <FormLabel className="text-text-primary text-sm">
+                        {x.label}
+                      </FormLabel>
+                      {x.canSearch && (
+                        <Input
+                          placeholder={t('common.search') + '...'}
+                          value={searchTerms[x.field] || ''}
+                          onChange={(e) =>
+                            handleSearchChange(x.field, e.target.value)
+                          }
+                          className="h-8 w-32 ml-2"
+                        />
+                      )}
+                    </div>
+                  </div>
+                  {!!filteredItem.list?.length &&
+                    filteredItem.list.map((item) => {
+                      return (
+                        <FilterField
+                          key={item.id}
+                          item={{ ...item }}
+                          parent={{
+                            ...x,
+                            id: x.field,
+                            // field: `${x.field}${item.field ? '.' + item.field : ''}`,
+                          }}
+                        />
+                      );
+                    })}
+                  <FormMessage />
+                </FormItem>
+              );
+            })}
+        </div>
+
         <div className="flex justify-end gap-5">
           <Button
             type="button"
@@ -185,6 +315,7 @@ export function FilterPopover({
   onChange,
   onOpenChange,
   filters,
+  filterGroup,
 }: PropsWithChildren & Omit<CheckboxFormMultipleProps, 'setOpen'>) {
   const [open, setOpen] = useState(false);
   const onOpenChangeFun = useCallback(
@@ -203,6 +334,7 @@ export function FilterPopover({
           value={value}
           filters={filters}
           setOpen={setOpen}
+          filterGroup={filterGroup}
         ></CheckboxFormMultiple>
       </PopoverContent>
     </Popover>

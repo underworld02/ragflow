@@ -44,6 +44,7 @@ export const FilterButton = React.forwardRef<
   );
 });
 
+FilterButton.displayName = 'FilterButton';
 export default function ListFilterBar({
   title,
   children,
@@ -58,9 +59,11 @@ export default function ListFilterBar({
   filters,
   className,
   icon,
+  filterGroup,
 }: PropsWithChildren<IProps & Omit<CheckboxFormMultipleProps, 'setOpen'>> & {
   className?: string;
   icon?: ReactNode;
+  filterGroup?: Record<string, string[]>;
 }) {
   const filterCount = useMemo(() => {
     return typeof value === 'object' && value !== null
@@ -99,6 +102,7 @@ export default function ListFilterBar({
             value={value}
             onChange={onChange}
             filters={filters}
+            filterGroup={filterGroup}
             onOpenChange={onOpenChange}
           >
             <FilterButton count={filterCount}></FilterButton>

@@ -12,16 +12,16 @@ import { z } from 'zod';
 export const advancedSettingsFormSchema = {
   permissions: z.string().optional(),
   storage_type: z.enum(['table', 'graph']).optional(),
-  forgetting_policy: z.enum(['lru', 'fifo']).optional(),
+  forgetting_policy: z.enum(['LRU', 'FIFO']).optional(),
   temperature: z.number().optional(),
   system_prompt: z.string().optional(),
   user_prompt: z.string().optional(),
 };
 export const defaultAdvancedSettingsForm = {
-  permissions: 'me',
-  storage_type: 'table',
-  forgetting_policy: 'fifo',
-  temperature: 0.7,
+  permissions: '',
+  storage_type: '',
+  forgetting_policy: '',
+  temperature: 0,
   system_prompt: '',
   user_prompt: '',
 };
@@ -30,7 +30,9 @@ export const AdvancedSettingsForm = () => {
   return (
     <>
       <div
-        className="flex items-center gap-1 w-full cursor-pointer"
+        className={cn('flex items-center gap-1 w-full cursor-pointer', {
+          'text-primary': showAdvancedSettings,
+        })}
         onClick={() => setShowAdvancedSettings(!showAdvancedSettings)}
       >
         {showAdvancedSettings ? (
@@ -80,8 +82,8 @@ export const AdvancedSettingsForm = () => {
               horizontal: true,
               placeholder: t('memory.config.storageTypePlaceholder'),
               options: [
-                { label: 'table', value: 'table' },
-                // { label: 'graph', value: 'graph' },
+                { label: 'Table', value: 'table' },
+                // { label: 'Graph', value: 'graph' },
               ],
               required: false,
             }}
@@ -94,8 +96,8 @@ export const AdvancedSettingsForm = () => {
               horizontal: true,
               // placeholder: t('memory.config.storageTypePlaceholder'),
               options: [
-                // { label: 'lru', value: 'lru' },
-                { label: 'fifo', value: 'fifo' },
+                // { label: 'LRU', value: 'LRU' },
+                { label: 'FIFO', value: 'FIFO' },
               ],
               required: false,
             }}
@@ -134,6 +136,7 @@ export const AdvancedSettingsForm = () => {
           />
           <RenderField
             field={{
+              className: '!items-start',
               name: 'system_prompt',
               label: t('memory.config.systemPrompt'),
               type: FormFieldType.Textarea,
@@ -144,9 +147,10 @@ export const AdvancedSettingsForm = () => {
           />
           <RenderField
             field={{
+              className: '!items-start',
               name: 'user_prompt',
               label: t('memory.config.userPrompt'),
-              type: FormFieldType.Text,
+              type: FormFieldType.Textarea,
               horizontal: true,
               placeholder: t('memory.config.userPromptPlaceholder'),
               required: false,
