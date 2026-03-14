@@ -580,6 +580,12 @@ class Pdf(PdfParser):
 
 
 class Markdown(MarkdownParser):
+    # 读取Markdown内容
+    # 提取表格和剩余内容
+    # 提取图片URL
+    # 提取Markdown元素
+    # 加载图片
+    # 组合结果返回
     def md_to_html(self, sections):
         if not sections:
             return []
@@ -677,7 +683,11 @@ class Markdown(MarkdownParser):
                 images.append(img_obj)
         return images, cache
 
+    # __call__ 方法读取输入的 Markdown 文件，解码并处理内容，提取文本、图像和表格等元素。
+    # 它使用 extract_tables_and_remainder 方法将 Markdown 内容分为表格和其他部分，然后通过 MarkdownElementExtractor 提取 Markdown 元素。
+    # 对于每个元素，它会检查该部分是否包含图像 URLs，加载并合成这些图像。如果返回值要求，它还会返回每一部分的图像。
     def __call__(self, filename, binary=None, separate_tables=True, delimiter=None, return_section_images=False):
+        #  1. 读取文件内容
         if binary:
             encoding = find_codec(binary)
             txt = binary.decode(encoding, errors="ignore")
@@ -685,13 +695,17 @@ class Markdown(MarkdownParser):
             with open(filename, "r") as f:
                 txt = f.read()
 
+        #  2. 提取表格和剩余内容
         remainder, tables = self.extract_tables_and_remainder(f"{txt}\n", separate_tables=separate_tables)
         # To eliminate duplicate tables in chunking result, uncomment code below and set separate_tables to True in line 410.
         # extractor = MarkdownElementExtractor(remainder)
         extractor = MarkdownElementExtractor(txt)
+        #  3. 提取图片引用
         image_refs = self.extract_image_urls_with_lines(txt)
+        #  4. 提取 Markdown 元素
         element_sections = extractor.extract_elements(delimiter, include_meta=True)
 
+        # 5. 加载图片
         sections = []
         section_images = []
         image_cache = {}
@@ -699,19 +713,23 @@ class Markdown(MarkdownParser):
             content = element["content"]
             start_line = element["start_line"]
             end_line = element["end_line"]
+            #  提取当前 section 中的图片 URL
             urls_in_section = [ref["url"] for ref in image_refs if start_line <= ref["line"] <= end_line]
             imgs = []
             if urls_in_section:
+                #  加载图片
                 imgs, image_cache = self.load_images_from_urls(urls_in_section, image_cache)
+            #  合并多张图片
             combined_image = None
             if imgs:
                 combined_image = reduce(concat_img, imgs) if len(imgs) > 1 else imgs[0]
             sections.append((content, ""))
             section_images.append(combined_image)
-
+        #  6. 处理表格
         tbls = []
         for table in tables:
             tbls.append(((None, markdown(table, extensions=["markdown.extensions.tables"])), ""))
+        #  7. 返回结果
         if return_section_images:
             return sections, tbls, section_images
         return sections, tbls
@@ -734,6 +752,10 @@ def load_from_xml_v2(baseURI, rels_item_xml):
 
 
 def chunk(filename, binary=None, from_page=0, to_page=100000, lang="Chinese", callback=None, **kwargs):
+    # 根据文件类型选择解析器
+    # 解析文件
+    # 分块处理
+    # 返回结果
     """
     Supported file formats are docx, pdf, excel, txt.
     This method apply the naive ways to chunk files.
